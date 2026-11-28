@@ -46,6 +46,7 @@ export const CANAUX_IPC = {
   MAJ_VERIFIER: 'maj.verifier',
   MAJ_INSTALLER: 'maj.installer',
   MAJ_OBTENIR_ETAT: 'maj.obtenirEtat',
+  MAJ_VALIDER_LICENCE: 'maj.validerLicence',
 } as const;
 
 export type CanauxIpc = typeof CANAUX_IPC;

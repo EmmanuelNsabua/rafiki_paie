@@ -209,6 +209,7 @@ const api: ElectronApi = {
     verifier: () => ipcRenderer.invoke(CANAUX_IPC.MAJ_VERIFIER),
     installer: () => ipcRenderer.invoke(CANAUX_IPC.MAJ_INSTALLER),
     obtenirEtat: () => ipcRenderer.invoke(CANAUX_IPC.MAJ_OBTENIR_ETAT),
+    validerLicence: (cle: string) => ipcRenderer.invoke(CANAUX_IPC.MAJ_VALIDER_LICENCE, { cle }),
     surChangementEtat: (callback: (info: any) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, info: any) => callback(info);
       ipcRenderer.on('maj:changementEtat', handler);

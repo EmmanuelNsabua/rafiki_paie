@@ -511,7 +511,14 @@ export interface ElectronApi {
 // ============================================================================
 
 export type StatutMiseAJour =
-  'inactif' | 'verification' | 'disponible' | 'telechargement' | 'telecharge' | 'a-jour' | 'erreur';
+  | 'inactif'
+  | 'verification'
+  | 'disponible'
+  | 'licence-requise'
+  | 'telechargement'
+  | 'telecharge'
+  | 'a-jour'
+  | 'erreur';
 
 export interface InfoMiseAJour {
   statut: StatutMiseAJour;
@@ -519,12 +526,15 @@ export interface InfoMiseAJour {
   versionDisponible?: string;
   progression?: number;
   message?: string;
+  necessiteLicence?: boolean;
+  licenceValidee?: boolean;
 }
 
 export interface ApiMiseAJour {
   verifier: () => Promise<ReponseIpc<InfoMiseAJour>>;
   installer: () => Promise<ReponseIpc<void>>;
   obtenirEtat: () => Promise<ReponseIpc<InfoMiseAJour>>;
+  validerLicence: (cle: string) => Promise<ReponseIpc<InfoMiseAJour>>;
   surChangementEtat: (callback: (info: InfoMiseAJour) => void) => () => void;
 }
 

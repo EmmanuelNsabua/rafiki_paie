@@ -108,12 +108,37 @@ export default function ReglagesPage() {
   const [confirmationResetTexte, setConfirmationResetTexte] = React.useState('');
   const [chargementReset, setChargementReset] = React.useState(false);
 
-  // Version dynamique de l'application
+  // Version dynamique de l'application et état MAJ
   const { data: infosFenetre } = useQuery({
     queryKey: ['infos-fenetre'],
     queryFn: () => api.fenetre.lirePreferences(),
   });
-  const versionApp = infosFenetre?.version || '0.1.2';
+  const versionApp = infosFenetre?.version || '0.1.6';
+
+  const [infoMaj, setInfoMaj] = React.useState<{
+    statut: string;
+    versionDisponible?: string;
+    progression?: number;
+    necessiteLicence?: boolean;
+    licenceValidee?: boolean;
+  } | null>(null);
+  const [cleLicence, setCleLicence] = React.useState('');
+  const [validationLicenceEnCours, setValidationLicenceEnCours] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!api.estDansElectron()) return;
+    api.maj
+      .obtenirEtat()
+      .then((etat) => {
+        if (etat) setInfoMaj(etat);
+      })
+      .catch(() => {});
+
+    const unsub = api.maj.surChangementEtat((etat) => {
+      setInfoMaj(etat);
+    });
+    return () => unsub();
+  }, []);
 
   const handleExporterSauvegarde = async () => {
     setChargementSauvegarde(true);
@@ -623,40 +648,106 @@ export default function ReglagesPage() {
                   </span>
                 </div>
                 <p className="text-[0.786rem] text-[var(--text-2)] leading-relaxed">
-                  Recherchez les dernières versions stables et installez-les en un clic en toute
-                  sécurité.
+                  Recherchez les dernières versions stables. Les correctifs sont automatiques ; les
+                  nouvelles fonctionnalités et versions majeures requièrent une clé de licence.
                 </p>
+
+                {infoMaj?.statut === 'licence-requise' && infoMaj.versionDisponible && (
+                  <div className="mt-[0.571rem] p-[0.857rem] rounded-[0.429rem] bg-amber-500/10 border border-amber-500/30 space-y-[0.571rem]">
+                    <p className="text-[0.786rem] font-semibold text-amber-600 dark:text-amber-400">
+                      Mise à jour v{infoMaj.versionDisponible} disponible — Clé de licence requise
+                    </p>
+                    <Input
+                      type="text"
+                      value={cleLicence}
+                      onChange={(e) => setCleLicence(e.target.value)}
+                      placeholder="Saisissez la clé de licence RAFIKI-..."
+                      className="w-full font-mono text-[0.786rem]"
+                    />
+                    <Button
+                      type="button"
+                      disabled={validationLicenceEnCours || !cleLicence.trim()}
+                      onClick={async () => {
+                        setValidationLicenceEnCours(true);
+                        try {
+                          const res = await api.maj.validerLicence(cleLicence.trim());
+                          setInfoMaj(res);
+                          setCleLicence('');
+                          toast.success(
+                            `Licence validée ! Téléchargement de la v${res.versionDisponible || ''} démarré.`
+                          );
+                        } catch (err: any) {
+                          toast.error(err?.message || 'Clé de licence invalide.');
+                        } finally {
+                          setValidationLicenceEnCours(false);
+                        }
+                      }}
+                      className="w-full h-[2.143rem] text-[0.786rem] font-medium cursor-pointer"
+                    >
+                      {validationLicenceEnCours ? 'Vérification…' : 'Valider la clé et télécharger'}
+                    </Button>
+                  </div>
+                )}
+
+                {infoMaj?.statut === 'telechargement' && (
+                  <p className="text-[0.786rem] font-medium text-[var(--primary)]">
+                    Téléchargement de la v{infoMaj.versionDisponible || ''} en cours (
+                    {infoMaj.progression || 0}%)…
+                  </p>
+                )}
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={async () => {
-                  try {
-                    toast.info('Recherche de mises à jour…');
-                    const info = await api.maj.verifier();
-                    if (info?.statut === 'telecharge') {
-                      toast.success(
-                        `Mise à jour ${info.versionDisponible || ''} prête à installer !`
-                      );
-                    } else if (info?.statut === 'telechargement') {
-                      toast.info(
-                        `Téléchargement de la mise à jour en cours (${info.progression || 0}%)…`
-                      );
-                    } else if (info?.statut === 'disponible') {
-                      toast.info(
-                        `Nouvelle version ${info.versionDisponible || ''} détectée, téléchargement lancé…`
-                      );
-                    } else {
-                      toast.success(`L'application École RAFIKI est à jour (v${versionApp}).`);
+
+              {infoMaj?.statut === 'telecharge' ? (
+                <Button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await api.maj.installer();
+                    } catch (err: any) {
+                      toast.error(err?.message || 'Impossible de lancer la mise à jour.');
                     }
-                  } catch (err: any) {
-                    toast.error(`Erreur vérification : ${err?.message || err}`);
-                  }
-                }}
-                className="w-full h-[2.429rem] text-[0.857rem] font-medium cursor-pointer"
-              >
-                Rechercher une mise à jour
-              </Button>
+                  }}
+                  className="w-full h-[2.429rem] text-[0.857rem] font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer"
+                >
+                  Installer et redémarrer (v{infoMaj.versionDisponible || ''})
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      toast.info('Recherche de mises à jour…');
+                      const info = await api.maj.verifier();
+                      if (info) setInfoMaj(info);
+                      if (info?.statut === 'licence-requise') {
+                        toast.warning(
+                          `La version v${info.versionDisponible || ''} nécessite une clé de licence.`
+                        );
+                      } else if (info?.statut === 'telecharge') {
+                        toast.success(
+                          `Mise à jour ${info.versionDisponible || ''} prête à installer !`
+                        );
+                      } else if (info?.statut === 'telechargement') {
+                        toast.info(
+                          `Téléchargement de la mise à jour en cours (${info.progression || 0}%)…`
+                        );
+                      } else if (info?.statut === 'disponible') {
+                        toast.info(
+                          `Nouvelle version ${info.versionDisponible || ''} détectée, téléchargement lancé…`
+                        );
+                      } else {
+                        toast.success(`L'application École RAFIKI est à jour (v${versionApp}).`);
+                      }
+                    } catch (err: any) {
+                      toast.error(`Erreur vérification : ${err?.message || err}`);
+                    }
+                  }}
+                  className="w-full h-[2.429rem] text-[0.857rem] font-medium cursor-pointer"
+                >
+                  Rechercher une mise à jour
+                </Button>
+              )}
             </div>
 
             {/* Importer une base de données *.db */}

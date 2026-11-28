@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, nativeImage } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import log from 'electron-log/main';
@@ -28,27 +28,23 @@ export function obtenirCheminFichierLog(): string {
 }
 
 /**
- * Crée ou met à jour le raccourci sur le Bureau Windows pour accéder directement
- * à la fiche journal des logs (s'exécute au démarrage / après mise à jour).
+ * Supprime l'ancien raccourci du Bureau s'il existe (le Journal des Logs doit rester caché
+ * à l'intérieur de l'application et ne jamais encombrer le Bureau).
  */
 export function assurerRaccourciLogsSurBureau(): void {
-  if (process.platform !== 'win32' || !app?.isPackaged) {
+  if (process.platform !== 'win32' || !app?.getPath) {
     return;
   }
 
   try {
     const desktopDir = app.getPath('desktop');
     const shortcutPath = path.join(desktopDir, 'Journal Logs École RAFIKI.lnk');
-    shell.writeShortcutLink(shortcutPath, 'create', {
-      target: process.execPath,
-      args: '--logs',
-      description: 'Ouvrir la fiche journal des erreurs et logs de École RAFIKI',
-      icon: process.execPath,
-      iconIndex: 0,
-    });
-    log.info(`[LOGS] Raccourci Bureau vérifié/créé : ${shortcutPath}`);
+    if (fs.existsSync(shortcutPath)) {
+      fs.unlinkSync(shortcutPath);
+      log.info(`[LOGS] Ancien raccourci Bureau supprimé : ${shortcutPath}`);
+    }
   } catch (err: any) {
-    log.warn(`[LOGS] Impossible de créer le raccourci Bureau : ${err?.message}`);
+    log.warn(`[LOGS] Impossible de nettoyer le raccourci Bureau : ${err?.message}`);
   }
 }
 
@@ -238,8 +234,26 @@ export function ouvrirVisionneuseLogs(): void {
     return;
   }
 
+  let iconeLogs: Electron.NativeImage | undefined;
+  try {
+    const candidatsIcone = [
+      path.join(process.resourcesPath || '', 'build/logs-icon.png'),
+      path.resolve(__dirname, '../../build/logs-icon.png'),
+      path.resolve(process.cwd(), 'apps/desktop/build/logs-icon.png'),
+    ];
+    for (const p of candidatsIcone) {
+      if (fs.existsSync(p)) {
+        iconeLogs = nativeImage.createFromPath(p);
+        break;
+      }
+    }
+  } catch {
+    // Fallback sans icône personnalisée
+  }
+
   logsWindow = new BrowserWindow({
     title: 'Fiche Journal & Logs — École RAFIKI',
+    icon: iconeLogs,
     width: 1020,
     height: 680,
     minWidth: 720,

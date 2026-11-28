@@ -10,3 +10,4 @@ export * from './bordereau-service';
 export * from './import-excel-service';
 export * from './export-service';
 export * from './update-service';
+export * from './licence-service';

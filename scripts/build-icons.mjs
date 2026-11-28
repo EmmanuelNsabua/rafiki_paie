@@ -3,42 +3,73 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const rootDir = process.cwd();
-const srcSvg = path.join(rootDir, 'apps/web/public/icon_starclip.svg');
+const srcLogoApp = path.join(rootDir, 'apps/web/public/logo-rafiki.jpg');
+const srcLogoLogs = path.join(rootDir, 'apps/desktop/build/logs-source.jpg');
 const outDir = path.join(rootDir, 'apps/desktop/build');
 const outIco = path.join(outDir, 'icon.ico');
 const outPng = path.join(outDir, 'icon.png');
+const outLogsIco = path.join(outDir, 'logs-icon.ico');
+const outLogsPng = path.join(outDir, 'logs-icon.png');
 
 if (!fs.existsSync(outDir)) {
   fs.mkdirSync(outDir, { recursive: true });
 }
 
-async function genererIcones() {
-  // Génération PNG 256x256 haute définition depuis le SVG vectoriel officiel
-  const png256 = await sharp(srcSvg).resize(256, 256).png().toBuffer();
-
-  // Conteneur ICO avec frame PNG 256x256 (standard requis par electron-builder)
+function construireIcoDepuisPng(png256) {
   const icoHeader = Buffer.alloc(6);
-  icoHeader.writeUInt16LE(0, 0); // Reserved
-  icoHeader.writeUInt16LE(1, 2); // ICO format
-  icoHeader.writeUInt16LE(1, 4); // 1 image
+  icoHeader.writeUInt16LE(0, 0);
+  icoHeader.writeUInt16LE(1, 2);
+  icoHeader.writeUInt16LE(1, 4);
 
   const iconDirEntry = Buffer.alloc(16);
-  iconDirEntry.writeUInt8(0, 0); // 0 = 256px width
-  iconDirEntry.writeUInt8(0, 1); // 0 = 256px height
-  iconDirEntry.writeUInt8(0, 2); // Palette size
-  iconDirEntry.writeUInt8(0, 3); // Reserved
-  iconDirEntry.writeUInt16LE(1, 4); // Color planes
-  iconDirEntry.writeUInt16LE(32, 6); // Bits per pixel
-  iconDirEntry.writeUInt32LE(png256.length, 8); // Image size
-  iconDirEntry.writeUInt32LE(22, 12); // Offset (6 + 16 = 22)
+  iconDirEntry.writeUInt8(0, 0); // 256px
+  iconDirEntry.writeUInt8(0, 1); // 256px
+  iconDirEntry.writeUInt8(0, 2);
+  iconDirEntry.writeUInt8(0, 3);
+  iconDirEntry.writeUInt16LE(1, 4);
+  iconDirEntry.writeUInt16LE(32, 6);
+  iconDirEntry.writeUInt32LE(png256.length, 8);
+  iconDirEntry.writeUInt32LE(22, 12);
 
-  const icoBuffer = Buffer.concat([icoHeader, iconDirEntry, png256]);
-  fs.writeFileSync(outIco, icoBuffer);
-  fs.writeFileSync(outPng, png256);
+  return Buffer.concat([icoHeader, iconDirEntry, png256]);
+}
 
-  console.log(`[ICÔNE] Fichiers générés avec succès :`);
-  console.log(` - ${outIco} (${icoBuffer.length} octets, 256x256)`);
-  console.log(` - ${outPng} (${png256.length} octets, 256x256)`);
+async function genererIcones() {
+  // 1. Icône principale de l'application (Logo École RAFIKI sur fond blanc carré)
+  const pngApp = await sharp(srcLogoApp)
+    .resize(256, 256, {
+      fit: 'contain',
+      background: { r: 255, g: 255, b: 255, alpha: 1 },
+    })
+    .png()
+    .toBuffer();
+
+  const icoApp = construireIcoDepuisPng(pngApp);
+  fs.writeFileSync(outIco, icoApp);
+  fs.writeFileSync(outPng, pngApp);
+
+  console.log(`[ICÔNE APP] Fichiers générés avec succès :`);
+  console.log(` - ${outIco} (${icoApp.length} octets, 256x256)`);
+  console.log(` - ${outPng} (${pngApp.length} octets, 256x256)`);
+
+  // 2. Icône de la Fiche Journal des Logs (Settings icon)
+  if (fs.existsSync(srcLogoLogs)) {
+    const pngLogs = await sharp(srcLogoLogs)
+      .resize(256, 256, {
+        fit: 'contain',
+        background: { r: 255, g: 255, b: 255, alpha: 1 },
+      })
+      .png()
+      .toBuffer();
+
+    const icoLogs = construireIcoDepuisPng(pngLogs);
+    fs.writeFileSync(outLogsIco, icoLogs);
+    fs.writeFileSync(outLogsPng, pngLogs);
+
+    console.log(`[ICÔNE LOGS] Fichiers générés avec succès :`);
+    console.log(` - ${outLogsIco} (${icoLogs.length} octets, 256x256)`);
+    console.log(` - ${outLogsPng} (${pngLogs.length} octets, 256x256)`);
+  }
 }
 
 genererIcones().catch((err) => {

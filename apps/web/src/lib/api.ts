@@ -250,6 +250,8 @@ export const api = {
     verifier: (): Promise<InfoMiseAJour> => executerIpc((a) => a.maj.verifier()),
     installer: (): Promise<void> => executerIpc((a) => a.maj.installer()),
     obtenirEtat: (): Promise<InfoMiseAJour> => executerIpc((a) => a.maj.obtenirEtat()),
+    validerLicence: (cle: string): Promise<InfoMiseAJour> =>
+      executerIpc((a) => a.maj.validerLicence(cle)),
     surChangementEtat: (callback: (info: InfoMiseAJour) => void) => {
       if (typeof window !== 'undefined' && window.api?.maj?.surChangementEtat) {
         return window.api.maj.surChangementEtat(callback);

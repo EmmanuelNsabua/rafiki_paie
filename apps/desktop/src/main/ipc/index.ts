@@ -496,8 +496,24 @@ export function enregistrerGestionnairesIpc(
         },
       };
     }
-    await updateService.installerEtRedemarrer();
-    return { ok: true, data: undefined };
+    try {
+      await updateService.installerEtRedemarrer();
+      return { ok: true, data: undefined };
+    } catch (err: any) {
+      if (err instanceof ErreurMetier) {
+        return {
+          ok: false,
+          erreur: { code: err.code, message: err.message },
+        };
+      }
+      return {
+        ok: false,
+        erreur: {
+          code: 'ERREUR_INTERNE',
+          message: err?.message || 'Erreur lors de l installation de la mise à jour.',
+        },
+      };
+    }
   });
 
   ipcMain.handle(CANAUX_IPC.MAJ_OBTENIR_ETAT, () => {
@@ -512,4 +528,18 @@ export function enregistrerGestionnairesIpc(
     }
     return { ok: true, data: updateService.obtenirEtat() };
   });
+
+  ipcMain.handle(
+    CANAUX_IPC.MAJ_VALIDER_LICENCE,
+    creerGestionnaireSecurise(
+      CANAUX_IPC.MAJ_VALIDER_LICENCE,
+      z.object({ cle: z.string().min(10, 'Clé de licence trop courte.') }),
+      async (input) => {
+        if (!updateService) {
+          throw new ErreurMetier('SERVICE_INDISPONIBLE', 'Service de mise à jour non disponible.');
+        }
+        return await updateService.validerLicenceEtTelecharger(input.cle);
+      }
+    )
+  );
 }

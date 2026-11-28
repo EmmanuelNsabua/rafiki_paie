@@ -410,12 +410,13 @@ export class SauvegardeService {
     }
 
     // 2. Effacement transactionnel complet et retour aux paramètres initiaux
+    // Note : la table `journal` est immuable par trigger SQLite (JOURNAL_IMMUTABLE),
+    // on efface donc uniquement les données métier et on trace la réinitialisation dans le journal.
     const maintenant = new Date().toISOString();
     const tx = this.options.db.transaction(() => {
       this.options.db.prepare('DELETE FROM ligne_paie').run();
       this.options.db.prepare('DELETE FROM operation_paie').run();
       this.options.db.prepare('DELETE FROM employe').run();
-      this.options.db.prepare('DELETE FROM journal').run();
 
       this.options.db
         .prepare(

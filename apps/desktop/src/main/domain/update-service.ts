@@ -4,6 +4,8 @@ import log from 'electron-log/main';
 import type { InfoMiseAJour } from '@rafiki/contrat';
 import type { SauvegardeService } from './sauvegarde-service';
 import { executerFermetureSansPerte } from '../ipc/fenetre-ipc';
+import { estMiseAJourPayante, verifierCleLicence } from './licence-service';
+import { ErreurMetier } from './erreurs';
 
 export class UpdateService {
   private etatActuel: InfoMiseAJour = {
@@ -13,16 +15,17 @@ export class UpdateService {
   private sauvegardeService: SauvegardeService;
   private obtenirFenetre: () => BrowserWindow | null;
   private timerVerificationInitiale: NodeJS.Timeout | null = null;
+  private licenceValideePourVersion: string | null = null;
 
   constructor(sauvegardeService: SauvegardeService, obtenirFenetre: () => BrowserWindow | null) {
     this.sauvegardeService = sauvegardeService;
     this.obtenirFenetre = obtenirFenetre;
 
-    // Configuration d'electron-updater
+    // Configuration stricte : téléchargement et installation contrôlés par licence SemVer
     try {
       autoUpdater.logger = log;
-      autoUpdater.autoDownload = true;
-      autoUpdater.autoInstallOnAppQuit = true;
+      autoUpdater.autoDownload = false;
+      autoUpdater.autoInstallOnAppQuit = false;
       autoUpdater.allowPrerelease = false;
       this.enregistrerEcouteurs();
     } catch {
@@ -46,16 +49,64 @@ export class UpdateService {
 
     autoUpdater.on('update-available', (info) => {
       log.info(`[UPDATE] Mise à jour disponible : version ${info.version}`);
-      this.emettreChangement({
-        statut: 'disponible',
-        versionDisponible: info.version,
-        progression: 0,
-      });
+      const payante = estMiseAJourPayante(this.etatActuel.versionActuelle, info.version);
+
+      if (!payante) {
+        // Correctif (3e octet uniquement) : mise à jour gratuite et automatique
+        this.licenceValideePourVersion = info.version;
+        try {
+          autoUpdater.autoInstallOnAppQuit = true;
+        } catch {}
+
+        this.emettreChangement({
+          statut: 'disponible',
+          versionDisponible: info.version,
+          progression: 0,
+          necessiteLicence: false,
+          licenceValidee: true,
+        });
+
+        autoUpdater.downloadUpdate().catch((err: any) => {
+          log.warn(`[UPDATE] Échec téléchargement correctif : ${err?.message}`);
+        });
+      } else if (this.licenceValideePourVersion === info.version) {
+        // Licence déjà validée durant cette session pour cette version
+        try {
+          autoUpdater.autoInstallOnAppQuit = true;
+        } catch {}
+        this.emettreChangement({
+          statut: 'disponible',
+          versionDisponible: info.version,
+          progression: 0,
+          necessiteLicence: true,
+          licenceValidee: true,
+        });
+      } else {
+        // Mise à jour fonctionnelle ou majeure : blocage strict jusqu'à validation de la clé
+        try {
+          autoUpdater.autoInstallOnAppQuit = false;
+        } catch {}
+        log.info(
+          `[UPDATE] Version ${info.version} bloquée : clé de licence obligatoire (maj/fonctionnalité).`
+        );
+        this.emettreChangement({
+          statut: 'licence-requise',
+          versionDisponible: info.version,
+          progression: 0,
+          necessiteLicence: true,
+          licenceValidee: false,
+        });
+      }
     });
 
     autoUpdater.on('update-not-available', (info) => {
       log.info(`[UPDATE] Aucune mise à jour disponible (version actuelle : ${info.version})`);
-      this.emettreChangement({ statut: 'a-jour', versionDisponible: undefined });
+      this.emettreChangement({
+        statut: 'a-jour',
+        versionDisponible: undefined,
+        necessiteLicence: false,
+        licenceValidee: false,
+      });
     });
 
     autoUpdater.on('download-progress', (progressObj) => {
@@ -66,6 +117,25 @@ export class UpdateService {
     });
 
     autoUpdater.on('update-downloaded', async (info) => {
+      // Double sécurité : refuser l'état téléchargé si la licence manque pour une MAJ payante
+      const payante = estMiseAJourPayante(this.etatActuel.versionActuelle, info.version);
+      if (payante && this.licenceValideePourVersion !== info.version) {
+        log.warn(
+          `[UPDATE] Téléchargement détecté sans licence valide pour ${info.version}. Bloqué.`
+        );
+        try {
+          autoUpdater.autoInstallOnAppQuit = false;
+        } catch {}
+        this.emettreChangement({
+          statut: 'licence-requise',
+          versionDisponible: info.version,
+          progression: 0,
+          necessiteLicence: true,
+          licenceValidee: false,
+        });
+        return;
+      }
+
       log.info(
         `[UPDATE] Mise à jour téléchargée avec succès (${info.version}). Sauvegarde préalable de la base...`
       );
@@ -82,10 +152,58 @@ export class UpdateService {
     });
 
     autoUpdater.on('error', (err) => {
-      // En cas d'erreur réseau / hors ligne : silence total pour l'utilisateur
       log.warn(`[UPDATE] Erreur lors de la mise à jour (silencieuse) : ${err?.message}`);
       this.emettreChangement({ statut: 'inactif', message: err?.message });
     });
+  }
+
+  /**
+   * Valide cryptographiquement (Ed25519) la clé de licence saisie pour la version en attente,
+   * puis déverrouille et lance le téléchargement de la mise à jour.
+   */
+  async validerLicenceEtTelecharger(cle: string): Promise<InfoMiseAJour> {
+    const versionCible = this.etatActuel.versionDisponible;
+    if (!versionCible) {
+      throw new ErreurMetier(
+        'AUCUNE_MAJ_DISPONIBLE',
+        'Aucune mise à jour en attente de validation.'
+      );
+    }
+
+    const estValide = verifierCleLicence(cle, versionCible);
+    if (!estValide) {
+      log.warn(
+        `[UPDATE] Tentative de validation avec clé de licence invalide pour v${versionCible}`
+      );
+      throw new ErreurMetier(
+        'LICENCE_INVALIDE',
+        `Clé de licence invalide ou ne correspondant pas à la version v${versionCible}.`
+      );
+    }
+
+    log.info(
+      `[UPDATE] Clé de licence validée avec succès pour v${versionCible}. Téléchargement autorisé.`
+    );
+    this.licenceValideePourVersion = versionCible;
+    try {
+      autoUpdater.autoInstallOnAppQuit = true;
+    } catch {}
+
+    this.emettreChangement({
+      statut: 'disponible',
+      necessiteLicence: true,
+      licenceValidee: true,
+      progression: 0,
+    });
+
+    if (app?.isPackaged) {
+      autoUpdater.downloadUpdate().catch((err: any) => {
+        log.error(`[UPDATE] Échec lancement téléchargement après licence : ${err?.message}`);
+        this.emettreChangement({ statut: 'erreur', message: err?.message });
+      });
+    }
+
+    return this.etatActuel;
   }
 
   planifierVerificationInitiale(): void {
@@ -128,6 +246,18 @@ export class UpdateService {
   }
 
   async installerEtRedemarrer(): Promise<void> {
+    const versionCible = this.etatActuel.versionDisponible;
+    if (
+      versionCible &&
+      estMiseAJourPayante(this.etatActuel.versionActuelle, versionCible) &&
+      this.licenceValideePourVersion !== versionCible
+    ) {
+      throw new ErreurMetier(
+        'LICENCE_REQUISE',
+        `Une clé de licence valide est obligatoire pour installer la version v${versionCible}.`
+      );
+    }
+
     log.info(
       '[UPDATE] Installation de la mise à jour demandée. Exécution de la fermeture sans perte...'
     );

@@ -29,9 +29,6 @@ export default function App() {
               <span className="text-base font-semibold tracking-tight text-white">
                 École RAFIKI
               </span>
-              <span className="rounded-full border border-[#00b4d8]/30 bg-[#00b4d8]/10 px-2 py-0.5 font-mono text-[11px] font-medium text-[#00b4d8]">
-                {releaseVersion}
-              </span>
             </div>
           </div>
 
