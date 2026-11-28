@@ -1,8 +1,9 @@
-import { app, BrowserWindow, Menu, ipcMain, nativeTheme, dialog } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, nativeTheme, dialog, nativeImage } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import Database from 'better-sqlite3';
 import log from 'electron-log/main';
+import { APP_ICON_PNG_BASE64 } from './app-icon';
 import { ouvrirBaseDeDonnees, obtenirCheminBaseParDefaut } from './db/database';
 import { enregistrerGestionnairesIpc } from './ipc';
 import {
@@ -111,8 +112,17 @@ function createWindow(splashWindow: BrowserWindow | null = null): void {
   // Supprime tout menu d'application par défaut (plus de bande File Edit...)
   Menu.setApplicationMenu(null);
 
+  let appIcon: Electron.NativeImage | undefined;
+  try {
+    const iconBuffer = Buffer.from(APP_ICON_PNG_BASE64, 'base64');
+    appIcon = nativeImage.createFromBuffer(iconBuffer);
+  } catch (err: any) {
+    log.warn('[MAIN] Impossible de charger nativeImage pour l icone :', err?.message);
+  }
+
   mainWindow = new BrowserWindow({
     title: 'École RAFIKI',
+    icon: appIcon,
     frame: false,
     show: false,
     autoHideMenuBar: true,

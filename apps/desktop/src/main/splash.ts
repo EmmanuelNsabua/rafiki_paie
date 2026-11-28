@@ -1,5 +1,6 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, nativeImage } from 'electron';
 import { LOGO_RAFIKI_DATA_URI } from './logo-rafiki';
+import { APP_ICON_PNG_BASE64 } from './app-icon';
 
 /**
  * Retourne la version courante de l'application de manière dynamique.
@@ -232,7 +233,17 @@ export function obtenirHtmlSplashScreen(): string {
  * Crée et affiche le Splash Screen au tout début du démarrage de l'application.
  */
 export function creerSplashScreen(): BrowserWindow {
+  let appIcon: Electron.NativeImage | undefined;
+  try {
+    const iconBuffer = Buffer.from(APP_ICON_PNG_BASE64, 'base64');
+    appIcon = nativeImage.createFromBuffer(iconBuffer);
+  } catch {
+    // Ignorer
+  }
+
   const splash = new BrowserWindow({
+    title: 'École RAFIKI',
+    icon: appIcon,
     width: 560,
     height: 340,
     frame: false,

@@ -1,6 +1,6 @@
 {
   "name": "@rafiki/desktop",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "private": true,
   "repository": {
     "type": "git",
@@ -88,9 +88,17 @@
       "language": "1036"
     },
     "files": [
-      "dist/**/*"
+      "dist/**/*",
+      "build/**/*"
     ],
     "extraResources": [
+      {
+        "from": "build",
+        "to": "build",
+        "filter": [
+          "**/*"
+        ]
+      },
       {
         "from": "../web/out",
         "to": "web/out",

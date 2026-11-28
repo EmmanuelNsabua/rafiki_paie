@@ -28,6 +28,7 @@ release/
 apps/web/AGENTS.md
 out-test-exports/
 screenshots/
+!landing/public/screenshots/
 test-results/
 playwright-report/
 
